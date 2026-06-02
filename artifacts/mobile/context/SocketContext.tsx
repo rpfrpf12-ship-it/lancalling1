@@ -49,6 +49,8 @@ interface SocketContextValue {
 }
 
 const SocketContext = createContext<SocketContextValue | null>(null);
+const MESSAGES_KEY = "lan_calling_messages";
+const MAX_STORED = 500;
 
 export function useSocket(): SocketContextValue {
   const ctx = useContext(SocketContext);
@@ -66,12 +68,35 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   const socketRef = useRef<Socket | null>(null);
   const deviceNameRef = useRef(deviceName);
   deviceNameRef.current = deviceName;
+  const messagesLoadedRef = useRef(false);
 
   useEffect(() => {
     AsyncStorage.getItem("deviceName").then((name) => {
       if (name) setDeviceName(name);
     });
   }, []);
+
+  useEffect(() => {
+    AsyncStorage.getItem(MESSAGES_KEY)
+      .then((raw) => {
+        if (raw) {
+          try {
+            const parsed: Message[] = JSON.parse(raw);
+            setMessages(parsed.slice(-MAX_STORED));
+          } catch {
+          }
+        }
+      })
+      .finally(() => {
+        messagesLoadedRef.current = true;
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!messagesLoadedRef.current) return;
+    const sliced = messages.slice(-MAX_STORED);
+    AsyncStorage.setItem(MESSAGES_KEY, JSON.stringify(sliced)).catch(() => {});
+  }, [messages]);
 
   const saveDeviceName = useCallback(async (name: string) => {
     await AsyncStorage.setItem("deviceName", name);
@@ -119,18 +144,13 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       setDevices((prev) => prev.filter((d) => d.socketId !== device.socketId));
     });
 
-    s.on(
-      "call-offer",
-      (data: { fromName: string; fromSocketId: string }) => {
-        Haptics.notificationAsync(
-          Haptics.NotificationFeedbackType.Warning,
-        ).catch(() => {});
-        setCallState({
-          status: "incoming",
-          remoteDevice: { name: data.fromName, socketId: data.fromSocketId },
-        });
-      },
-    );
+    s.on("call-offer", (data: { fromName: string; fromSocketId: string }) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+      setCallState({
+        status: "incoming",
+        remoteDevice: { name: data.fromName, socketId: data.fromSocketId },
+      });
+    });
 
     s.on("call-answer", () => {
       setCallState((prev) => ({ ...prev, status: "active" }));
@@ -144,43 +164,35 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       setCallState({ status: "idle" });
     });
 
-    s.on(
-      "private-message",
-      (data: { fromName: string; content: string }) => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `${Date.now()}-${Math.random()}`,
-            fromName: data.fromName,
-            content: data.content,
-            timestamp: Date.now(),
-            isOwn: false,
-            isDirect: false,
-          },
-        ]);
-      },
-    );
+    s.on("private-message", (data: { fromName: string; content: string }) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-${Math.random()}`,
+          fromName: data.fromName,
+          content: data.content,
+          timestamp: Date.now(),
+          isOwn: false,
+          isDirect: false,
+        },
+      ]);
+    });
 
-    s.on(
-      "direct-message",
-      (data: { fromName: string; content: string }) => {
-        Haptics.notificationAsync(
-          Haptics.NotificationFeedbackType.Success,
-        ).catch(() => {});
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `${Date.now()}-${Math.random()}`,
-            fromName: data.fromName,
-            content: data.content,
-            timestamp: Date.now(),
-            isOwn: false,
-            isDirect: true,
-          },
-        ]);
-      },
-    );
+    s.on("direct-message", (data: { fromName: string; content: string }) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-${Math.random()}`,
+          fromName: data.fromName,
+          content: data.content,
+          timestamp: Date.now(),
+          isOwn: false,
+          isDirect: true,
+        },
+      ]);
+    });
 
     return () => {
       s.disconnect();

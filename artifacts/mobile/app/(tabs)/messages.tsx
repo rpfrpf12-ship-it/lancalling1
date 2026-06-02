@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import {
   FlatList,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
@@ -11,7 +12,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useColors } from "@/hooks/useColors";
 import { useSocket, type Message } from "@/context/SocketContext";
 import CallOverlay from "@/components/CallOverlay";
@@ -22,7 +22,7 @@ interface Conversation {
   lastMessage: Message;
 }
 
-function useConversations(myName: string, messages: Message[]): Conversation[] {
+function useConversations(messages: Message[]): Conversation[] {
   return useMemo(() => {
     const map = new Map<string, Message[]>();
     for (const msg of messages) {
@@ -38,7 +38,7 @@ function useConversations(myName: string, messages: Message[]): Conversation[] {
         lastMessage: msgs[msgs.length - 1]!,
       }))
       .sort((a, b) => b.lastMessage.timestamp - a.lastMessage.timestamp);
-  }, [messages, myName]);
+  }, [messages]);
 }
 
 function formatTime(ts: number) {
@@ -113,8 +113,6 @@ function ChatView({
   const [draft, setDraft] = useState("");
   const listRef = useRef<FlatList>(null);
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-
   const chatMessages = useMemo(
     () =>
       messages.filter(
@@ -132,7 +130,7 @@ function ChatView({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     sendDirectMessage(partnerDevice.socketId, partnerDevice.name, draft.trim());
     setDraft("");
-    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
+    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 60);
   };
 
   const initials = partnerName
@@ -142,23 +140,25 @@ function ChatView({
     .toUpperCase()
     .slice(0, 2);
 
+  const topPad = insets.top || 16;
+  const bottomPad = insets.bottom || 8;
+
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: colors.background }]}
+      style={[styles.flex, { backgroundColor: colors.background }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={0}
     >
       <View
         style={[
           styles.chatHeader,
           {
-            paddingTop: topPad + 12,
+            paddingTop: topPad + 10,
             backgroundColor: colors.card,
             borderBottomColor: colors.border,
           },
         ]}
       >
-        <Pressable onPress={onBack} hitSlop={12} style={styles.backBtn}>
+        <Pressable onPress={onBack} hitSlop={14} style={styles.backBtn}>
           <Feather name="arrow-left" size={22} color={colors.foreground} />
         </Pressable>
         <View style={[styles.chatAvatar, { backgroundColor: colors.primary + "22" }]}>
@@ -170,7 +170,12 @@ function ChatView({
           <Text style={[styles.chatHeaderName, { color: colors.foreground }]}>
             {partnerName}
           </Text>
-          <Text style={[styles.chatHeaderStatus, { color: partnerDevice ? colors.online : colors.mutedForeground }]}>
+          <Text
+            style={[
+              styles.chatHeaderStatus,
+              { color: partnerDevice ? colors.online : colors.mutedForeground },
+            ]}
+          >
             {partnerDevice ? "Online" : "Offline"}
           </Text>
         </View>
@@ -180,8 +185,7 @@ function ChatView({
         ref={listRef}
         data={chatMessages}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={[styles.chatList, { paddingBottom: 12 }]}
-        scrollEnabled={!!chatMessages.length}
+        contentContainerStyle={styles.chatList}
         onContentSizeChange={() =>
           listRef.current?.scrollToEnd({ animated: false })
         }
@@ -227,7 +231,9 @@ function ChatView({
         }}
         ListEmptyComponent={
           <View style={styles.chatEmpty}>
-            <View style={[styles.chatEmptyIcon, { backgroundColor: colors.secondary }]}>
+            <View
+              style={[styles.chatEmptyIcon, { backgroundColor: colors.secondary }]}
+            >
               <Feather name="message-circle" size={28} color={colors.mutedForeground} />
             </View>
             <Text style={[styles.chatEmptyText, { color: colors.mutedForeground }]}>
@@ -243,7 +249,7 @@ function ChatView({
           {
             backgroundColor: colors.card,
             borderTopColor: colors.border,
-            paddingBottom: Platform.OS === "web" ? 34 : insets.bottom + 8,
+            paddingBottom: bottomPad + 10,
           },
         ]}
       >
@@ -252,14 +258,12 @@ function ChatView({
             styles.textInput,
             {
               backgroundColor: colors.input,
-              borderColor: draft.trim() ? colors.primary + "60" : colors.border,
+              borderColor: draft.trim() ? colors.primary : colors.border,
               color: colors.foreground,
             },
           ]}
           placeholder={
-            partnerDevice
-              ? `Message ${partnerName}...`
-              : `${partnerName} is offline`
+            partnerDevice ? `Message ${partnerName}...` : `${partnerName} is offline`
           }
           placeholderTextColor={colors.mutedForeground}
           value={draft}
@@ -275,10 +279,8 @@ function ChatView({
             styles.sendBtn,
             {
               backgroundColor:
-                draft.trim() && partnerDevice
-                  ? colors.primary
-                  : colors.secondary,
-              opacity: pressed ? 0.8 : 1,
+                draft.trim() && partnerDevice ? colors.primary : colors.secondary,
+              opacity: pressed ? 0.75 : 1,
             },
           ]}
           onPress={handleSend}
@@ -286,7 +288,7 @@ function ChatView({
         >
           <Feather
             name="send"
-            size={18}
+            size={19}
             color={
               draft.trim() && partnerDevice
                 ? colors.primaryForeground
@@ -302,11 +304,10 @@ function ChatView({
 export default function MessagesScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { messages, deviceName } = useSocket();
+  const { messages } = useSocket();
   const [selectedPartner, setSelectedPartner] = useState<string | null>(null);
-
-  const conversations = useConversations(deviceName, messages);
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const conversations = useConversations(messages);
+  const topPad = insets.top || 16;
 
   if (selectedPartner) {
     return (
@@ -321,7 +322,7 @@ export default function MessagesScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { paddingTop: topPad + 16 }]}>
         <Text style={[styles.headerTitle, { color: colors.foreground }]}>
           Messages
@@ -331,26 +332,15 @@ export default function MessagesScreen() {
       <FlatList
         data={conversations}
         keyExtractor={(item) => item.partnerName}
-        contentContainerStyle={[
-          styles.convList,
-          {
-            paddingBottom:
-              (Platform.OS === "web" ? 84 : insets.bottom) + 90,
-          },
-        ]}
-        scrollEnabled={!!conversations.length}
+        contentContainerStyle={styles.convList}
         ItemSeparatorComponent={() => (
-          <View
-            style={[styles.separator, { backgroundColor: colors.border }]}
-          />
+          <View style={[styles.separator, { backgroundColor: colors.border }]} />
         )}
         renderItem={({ item }) => (
           <ConversationRow
             conv={item}
             onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
-                () => {},
-              );
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
               setSelectedPartner(item.partnerName);
             }}
           />
@@ -358,11 +348,7 @@ export default function MessagesScreen() {
         ListEmptyComponent={
           <View style={styles.empty}>
             <View style={[styles.emptyIcon, { backgroundColor: colors.secondary }]}>
-              <Feather
-                name="message-circle"
-                size={36}
-                color={colors.mutedForeground}
-              />
+              <Feather name="message-circle" size={36} color={colors.mutedForeground} />
             </View>
             <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
               No conversations yet
@@ -380,14 +366,12 @@ export default function MessagesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-  },
+  flex: { flex: 1 },
+
+  header: { paddingHorizontal: 20, paddingBottom: 16 },
   headerTitle: { fontSize: 28, fontFamily: "Inter_700Bold" },
 
-  convList: { paddingTop: 4 },
+  convList: { paddingTop: 4, paddingBottom: 100 },
   convRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -458,25 +442,30 @@ const styles = StyleSheet.create({
   chatHeaderName: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
   chatHeaderStatus: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 1 },
 
-  chatList: { paddingHorizontal: 16, paddingTop: 12, gap: 4 },
-  bubbleWrap: { marginVertical: 2 },
+  chatList: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 4 },
+  bubbleWrap: { marginVertical: 3 },
   bubbleRight: { alignItems: "flex-end" },
   bubbleLeft: { alignItems: "flex-start" },
   bubble: {
-    maxWidth: "78%",
+    maxWidth: "80%",
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1,
   },
-  bubbleText: { fontSize: 15, fontFamily: "Inter_400Regular", lineHeight: 21 },
+  bubbleText: { fontSize: 15, fontFamily: "Inter_400Regular", lineHeight: 22 },
   bubbleTime: {
     fontSize: 10,
     fontFamily: "Inter_400Regular",
     marginTop: 3,
     marginHorizontal: 4,
   },
-  chatEmpty: { alignItems: "center", paddingTop: 60, gap: 12, paddingHorizontal: 40 },
+  chatEmpty: {
+    alignItems: "center",
+    paddingTop: 60,
+    gap: 12,
+    paddingHorizontal: 40,
+  },
   chatEmptyIcon: {
     width: 60,
     height: 60,
@@ -495,26 +484,28 @@ const styles = StyleSheet.create({
   inputBar: {
     flexDirection: "row",
     alignItems: "flex-end",
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    borderTopWidth: 1,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    borderTopWidth: 1.5,
     gap: 10,
   },
   textInput: {
     flex: 1,
-    borderRadius: 22,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
     fontSize: 15,
     fontFamily: "Inter_400Regular",
     maxHeight: 120,
+    minHeight: 48,
   },
   sendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 0,
   },
 });
