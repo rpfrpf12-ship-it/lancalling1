@@ -68,7 +68,7 @@ export default function MessageModal({ visible, device, onClose }: Props) {
   const handleSend = () => {
     if (!text.trim()) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    sendDirectMessage(device.socketId, text.trim());
+    sendDirectMessage(device.socketId, device.name, text.trim());
     onClose();
   };
 
@@ -109,22 +109,14 @@ export default function MessageModal({ visible, device, onClose }: Props) {
           ]}
         >
           <View style={styles.handle} />
-
           <View style={styles.recipient}>
-            <View
-              style={[
-                styles.avatar,
-                { backgroundColor: colors.primary + "22" },
-              ]}
-            >
+            <View style={[styles.avatar, { backgroundColor: colors.primary + "22" }]}>
               <Text style={[styles.avatarText, { color: colors.primary }]}>
                 {initials}
               </Text>
             </View>
             <View style={styles.recipientInfo}>
-              <Text
-                style={[styles.recipientLabel, { color: colors.mutedForeground }]}
-              >
+              <Text style={[styles.recipientLabel, { color: colors.mutedForeground }]}>
                 Message to
               </Text>
               <Text style={[styles.recipientName, { color: colors.foreground }]}>
@@ -160,9 +152,7 @@ export default function MessageModal({ visible, device, onClose }: Props) {
               style={({ pressed }) => [
                 styles.sendBtn,
                 {
-                  backgroundColor: text.trim()
-                    ? colors.primary
-                    : colors.secondary,
+                  backgroundColor: text.trim() ? colors.primary : colors.secondary,
                   opacity: pressed ? 0.8 : 1,
                 },
               ]}
@@ -172,11 +162,7 @@ export default function MessageModal({ visible, device, onClose }: Props) {
               <Feather
                 name="send"
                 size={18}
-                color={
-                  text.trim()
-                    ? colors.primaryForeground
-                    : colors.mutedForeground
-                }
+                color={text.trim() ? colors.primaryForeground : colors.mutedForeground}
               />
             </Pressable>
           </View>
@@ -212,11 +198,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     marginBottom: 4,
   },
-  recipient: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
+  recipient: { flexDirection: "row", alignItems: "center", gap: 12 },
   avatar: {
     width: 44,
     height: 44,

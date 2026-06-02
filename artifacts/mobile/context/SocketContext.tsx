@@ -18,9 +18,11 @@ export interface Device {
 export interface Message {
   id: string;
   fromName: string;
+  toName?: string;
   content: string;
   timestamp: number;
   isOwn: boolean;
+  isDirect: boolean;
 }
 
 export type CallStatus = "idle" | "incoming" | "outgoing" | "active";
@@ -39,7 +41,7 @@ interface SocketContextValue {
   isConnected: boolean;
   saveDeviceName: (name: string) => Promise<void>;
   sendMessage: (content: string) => void;
-  sendDirectMessage: (toSocketId: string, content: string) => void;
+  sendDirectMessage: (toSocketId: string, toName: string, content: string) => void;
   callDevice: (device: Device) => void;
   answerCall: () => void;
   rejectCall: () => void;
@@ -154,6 +156,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
             content: data.content,
             timestamp: Date.now(),
             isOwn: false,
+            isDirect: false,
           },
         ]);
       },
@@ -162,15 +165,18 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     s.on(
       "direct-message",
       (data: { fromName: string; content: string }) => {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success,
+        ).catch(() => {});
         setMessages((prev) => [
           ...prev,
           {
             id: `${Date.now()}-${Math.random()}`,
             fromName: data.fromName,
-            content: `[DM] ${data.content}`,
+            content: data.content,
             timestamp: Date.now(),
             isOwn: false,
+            isDirect: true,
           },
         ]);
       },
@@ -197,26 +203,32 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
         content,
         timestamp: Date.now(),
         isOwn: true,
+        isDirect: false,
       },
     ]);
   }, []);
 
-  const sendDirectMessage = useCallback((toSocketId: string, content: string) => {
-    const s = socketRef.current;
-    if (!s || !content.trim()) return;
-    const name = deviceNameRef.current;
-    s.emit("direct-message", { toSocketId, fromName: name, content });
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `${Date.now()}-${Math.random()}`,
-        fromName: name,
-        content: `[DM] ${content}`,
-        timestamp: Date.now(),
-        isOwn: true,
-      },
-    ]);
-  }, []);
+  const sendDirectMessage = useCallback(
+    (toSocketId: string, toName: string, content: string) => {
+      const s = socketRef.current;
+      if (!s || !content.trim()) return;
+      const name = deviceNameRef.current;
+      s.emit("direct-message", { toSocketId, fromName: name, content });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-${Math.random()}`,
+          fromName: name,
+          toName,
+          content,
+          timestamp: Date.now(),
+          isOwn: true,
+          isDirect: true,
+        },
+      ]);
+    },
+    [],
+  );
 
   const callDevice = useCallback((device: Device) => {
     const s = socketRef.current;
