@@ -39,6 +39,7 @@ interface SocketContextValue {
   isConnected: boolean;
   saveDeviceName: (name: string) => Promise<void>;
   sendMessage: (content: string) => void;
+  sendDirectMessage: (toSocketId: string, content: string) => void;
   callDevice: (device: Device) => void;
   answerCall: () => void;
   rejectCall: () => void;
@@ -158,6 +159,23 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       },
     );
 
+    s.on(
+      "direct-message",
+      (data: { fromName: string; content: string }) => {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}-${Math.random()}`,
+            fromName: data.fromName,
+            content: `[DM] ${data.content}`,
+            timestamp: Date.now(),
+            isOwn: false,
+          },
+        ]);
+      },
+    );
+
     return () => {
       s.disconnect();
       socketRef.current = null;
@@ -177,6 +195,23 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
         id: `${Date.now()}-${Math.random()}`,
         fromName: name,
         content,
+        timestamp: Date.now(),
+        isOwn: true,
+      },
+    ]);
+  }, []);
+
+  const sendDirectMessage = useCallback((toSocketId: string, content: string) => {
+    const s = socketRef.current;
+    if (!s || !content.trim()) return;
+    const name = deviceNameRef.current;
+    s.emit("direct-message", { toSocketId, fromName: name, content });
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `${Date.now()}-${Math.random()}`,
+        fromName: name,
+        content: `[DM] ${content}`,
         timestamp: Date.now(),
         isOwn: true,
       },
@@ -227,6 +262,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
         isConnected,
         saveDeviceName,
         sendMessage,
+        sendDirectMessage,
         callDevice,
         answerCall,
         rejectCall,

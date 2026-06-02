@@ -88,9 +88,20 @@ io.on("connection", (socket) => {
   });
 
   socket.on("private-message", (data: { fromName: string; content: string }) => {
-    logger.info({ from: data.fromName }, "Message");
+    logger.info({ from: data.fromName }, "Broadcast message");
     socket.broadcast.emit("private-message", data);
   });
+
+  socket.on(
+    "direct-message",
+    (data: { toSocketId: string; fromName: string; content: string }) => {
+      logger.info({ from: data.fromName, to: data.toSocketId }, "Direct message");
+      io.to(data.toSocketId).emit("direct-message", {
+        fromName: data.fromName,
+        content: data.content,
+      });
+    },
+  );
 
   socket.on("disconnect", () => {
     logger.info({ device: socket.data.deviceInfo?.name }, "Device disconnected");
